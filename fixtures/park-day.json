@@ -1,0 +1,5 @@
+[
+  {"id":"park-day","title":"Park Day","startsAt":"2027-06-12T10:00:00-07:00","timeZone":"America/Los_Angeles","revision":1,"status":"scheduled"},
+  {"id":"park-day","title":"Park Day","startsAt":"2027-06-12T13:00:00-07:00","timeZone":"America/Los_Angeles","revision":2,"status":"scheduled"},
+  {"id":"park-day","title":"Park Day","startsAt":"2027-06-12T13:00:00-07:00","timeZone":"America/Los_Angeles","revision":3,"status":"canceled"}
+]
