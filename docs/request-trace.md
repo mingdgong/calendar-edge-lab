@@ -1,5 +1,56 @@
 # Request trace
 
+## Live workers.dev measurement · 2026-12-06 06:40:06 UTC
+
+The [deployed Worker](https://calendar-edge-lab.ayodyo.workers.dev) ran the
+same replay over public HTTPS. Curl used HTTP/1.1 with certificate verification.
+The tools and versions were the same as for the local capture. Wrangler tail
+returned a matching log for every response.
+
+| Request | Status | Revision | App cache | X-Request-ID | CF-Ray |
+| --- | --- | --- | --- | --- | --- |
+| Discover at initial step | 200 | 1 | miss | `0a731341-03aa-4888-b292-a08458644e93` | `a6594c1abac6ae6a-LAX` |
+| Discover at moved step | 200 | 1 | hit | `101e0906-d5b4-4e73-9aef-c9f94e87770b` | `a6594c1b6c51ae6a-LAX` |
+| Read Park Day by ID at moved step | 200 | 2 | bypass | `f9b11650-f1b2-4398-85b6-1eee7ecf51a9` | `a6594c1c0da4ae6a-LAX` |
+
+The by-ID response included `Cache-Control: no-store` and `Server: cloudflare`.
+CF-Cache-Status was absent. The matched Wrangler tail record was:
+
+```json
+{"requestId":"f9b11650-f1b2-4398-85b6-1eee7ecf51a9","route":"/api/events/:id","revision":2,"appCache":"bypass","status":200,"handlerElapsedMs":0}
+```
+
+| DNS record | Answers | Resolver query time |
+| --- | --- | ---: |
+| A | `172.67.161.20`, `104.21.89.141` | 22 ms |
+| AAAA | `2606:4700:3035::6815:598d`, `2606:4700:3037::ac43:a114` | 21 ms |
+| CNAME | NOERROR, zero answers | 21 ms |
+
+All three dig queries reported the local resolver `127.0.2.2#53`. The returned
+addresses are Cloudflare edge addresses. No origin was measured.
+
+The system LibreSSL binary lacked the required `s_client` hostname flag.
+A separate connection using Python 3.14.5 with OpenSSL 3.0.20 and macOS root
+certificates verified the chain and hostname via the default SSL context
+and `server_hostname`. It negotiated TLS 1.3. The certificate common name
+was `ayodyo.workers.dev`, with alternative names `*.ayodyo.workers.dev` and
+`ayodyo.workers.dev`. The issuer was Let's Encrypt YE1, and the certificate
+expires 2027-03-06 at 05:40:33 UTC.
+
+| By-ID curl metric (remote IP `104.21.89.141`) | Seconds |
+| --- | ---: |
+| `time_namelookup` | 0.001569 |
+| `time_connect` | 0.025504 |
+| `time_appconnect` | 0.052423 |
+| `time_starttransfer` | 0.109036 |
+| `time_total` | 0.109124 |
+| Approximate TCP (`connect − namelookup`) | 0.023935 |
+| Approximate TLS (`appconnect − connect`) | 0.026919 |
+
+All timings describe one client and route. The Worker handler timer's
+reported zero is at its timer resolution. Custom-domain setup and global
+cache behavior remain unmeasured.
+
 ## Local measurement · 2026-12-05 17:32:01 UTC
 
 Three fresh curl processes called the local Wrangler Worker over HTTP/1.1 at

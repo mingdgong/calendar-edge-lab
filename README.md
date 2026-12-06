@@ -16,6 +16,8 @@ reach the Worker through Wrangler over loopback HTTP.
 
 ## Run the replay
 
+[Open the live demo](https://calendar-edge-lab.ayodyo.workers.dev) or run it locally.
+
 Use Node.js 24 and npm.
 
 ```sh
@@ -44,8 +46,8 @@ X-Request-ID: c0fa8fc5-84c6-41ff-bce8-a5c14c403571
 The Worker log with that ID records revision 2 and `appCache: "bypass"`.
 The preceding discovery request also returned 200, with revision 1 and an
 application cache hit. See the [measured request trace](docs/request-trace.md)
-for the log join, timing fields and reproduction steps. DNS, TLS and Cloudflare
-edge routing are still unmeasured.
+for the local and live log matches, timing fields and reproduction steps.
+The live trace covers the included workers.dev route from one client.
 
 ## Cache for discovery, verify before action
 

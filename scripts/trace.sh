@@ -39,7 +39,7 @@ if [[ "$HOST" == 127.0.0.1 ]]; then
 else
   for record in A AAAA CNAME; do
     echo "=== $record ==="
-    dig -r +time=4 +tries=1 +noall +comments +answer +stats "$HOST" "$record"
+    dig +time=4 +tries=1 +noall +comments +answer +stats "$HOST" "$record"
   done > "$out/dns.txt"
 
   tls_help=$("$tls_tool" s_client -help 2>&1 || true)
