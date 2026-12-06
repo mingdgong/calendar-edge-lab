@@ -94,5 +94,4 @@ gh repo edit "$APPROVED_GITHUB_OWNER/calendar-edge-lab" \
   --add-topic http-caching --add-topic observability
 ```
 
-MIT is the suggested license for this small example. Choose a license before
-publishing if you want to grant reuse rights.
+Licensed under the [MIT License](LICENSE).
