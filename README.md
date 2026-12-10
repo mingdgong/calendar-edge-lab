@@ -1,22 +1,62 @@
 # Calendar Edge Lab
 
-![Browser replay showing a stale 10:00 discovery, approval at 13:00, and a simulated calendar write](docs/demo.png)
+![Browser replay showing stale discovery at 10:00 and a simulated calendar write at 13:00](docs/demo.png)
 
 The request returned 200. The event time was still wrong.
 
+[Run the live replay](https://calendar-edge-lab.ayodyo.workers.dev) · [Inspect the request trace](docs/request-trace.md)
+
+Park Day moves from 10:00 to 13:00. The discovery endpoint still serves
+the old revision from its application cache. Before writing to the simulated
+calendar, the browser reads the event by ID, asks for approval at 13:00, and
+checks that revision again after approval.
+
+## Request path
+
 ```text
-Client ── DNS lookup ───────────────► Resolver
-Client ── TCP + TLS + HTTPS ────────► Cloudflare edge ── route ──► Worker
-                                                                   ├─ Discovery → app cache → fixture on miss
-                                                                   └─ By ID ────────────────→ fixture
+Client ── DNS lookup ──────────────► Resolver
+Client ── TCP + TLS + HTTP/1.1 ───► Cloudflare edge ──► Worker
+                                                       ├─ GET /api/events          → discovery cache → fixture on miss
+                                                       └─ GET /api/events/park-day → fixture
 ```
 
-The diagram shows the deployed request path. Locally, curl and the browser
-reach the Worker through Wrangler over loopback HTTP.
+The deployed trace matched each curl response to a Wrangler tail record
+using `X-Request-ID`. The same replay produced these results.
 
-## Run the replay
+| Request | HTTP status | Fixture revision | Application cache |
+| --- | --- | --- | --- |
+| Initial discovery | 200 | 1 | Miss |
+| Discovery after the move | 200 | 1 | Hit |
+| Read by ID after the move | 200 | 2 | Bypass |
 
-[Open the live demo](https://calendar-edge-lab.ayodyo.workers.dev) or run it locally.
+```text
+HTTP/1.1 200 OK
+Cache-Control: no-store
+X-Request-ID: f9b11650-f1b2-4398-85b6-1eee7ecf51a9
+```
+
+The [trace](docs/request-trace.md) includes the matching Worker log, DNS
+answers, certificate verification and client timings. It covers a single
+client on `workers.dev`. Local Wrangler requests use loopback HTTP.
+
+## Where freshness matters
+
+Discovery uses a 60-second TTL on a controllable fixture clock. The by-ID
+handler takes a separate branch before the discovery cache lookup. Both
+responses set `Cache-Control: no-store` for HTTP caches. The branch in the
+handler is what bypasses the application cache.
+
+Approval is bound to event ID and revision. A new revision requires new
+approval, and cancellation or failed verification blocks the write. The
+simulated calendar stores one entry per event ID for each replay. A real
+calendar integration would need a conditional write to cover a source change
+between the last read and the write.
+
+The fixture and calendar are simulations. Local and deployed Workers use the
+same isolate-local cache. A second request that lands in a different isolate
+can miss the discovery cache.
+
+## Run locally
 
 Use Node.js 24 and npm.
 
@@ -27,71 +67,14 @@ npm test
 npm run dev
 ```
 
-Open <http://127.0.0.1:8787>, select **Publisher moves the event**, and click
-**Run replay**. Discovery returns revision 1 at 10:00 even after the publisher
-simulation moves Park Day to 13:00. The by-ID check finds revision 2 and asks
-for approval. Click **Approve 13:00** to run a second check and write one
-simulated entry. All times are displayed in America/Los_Angeles. The other
-replays show cancellation, an unavailable fixture source, and cancellation
-after review.
+Open <http://127.0.0.1:8787>, choose **Publisher moves the event**, and
+select **Run replay**. Select **Approve 13:00** to trigger the final read and
+simulated write. The other scenarios exercise cancellation, source failure
+and cancellation after review. The browser displays times in
+`America/Los_Angeles`.
 
-## Measured on localhost
+With Wrangler running, capture a local trace using
+`bash scripts/trace.sh 127.0.0.1`. The [trace guide](docs/request-trace.md)
+also covers a deployed capture.
 
-```text
-HTTP/1.1 200 OK
-Cache-Control: no-store
-X-Request-ID: c0fa8fc5-84c6-41ff-bce8-a5c14c403571
-```
-
-The Worker log with that ID records revision 2 and `appCache: "bypass"`.
-The preceding discovery request also returned 200, with revision 1 and an
-application cache hit. See the [measured request trace](docs/request-trace.md)
-for the local and live log matches, timing fields and reproduction steps.
-The live trace covers the included workers.dev route from one client.
-
-## Cache for discovery, verify before action
-
-`GET /api/events` uses an isolate-local cache keyed by replay ID, with a
-60-second TTL on the fixture clock. Each simulation step selects a fixed clock
-time and source state. Tests advance through source changes and expiry without
-sleeping. `GET /api/events/park-day` reads the fixture directly. The handler
-returns from that branch before any discovery cache lookup. Both paths emit
-`Cache-Control: no-store` for HTTP caches.
-
-The tab binds approval to the event ID and revision, then verifies the latest
-fixture again before saving. A changed revision needs new approval. A canceled
-or unverifiable event blocks the write. The simulated calendar uses one entry
-per event ID for each replay. There is no calendar integration. A real calendar
-service would need a server-side conditional write or equivalent concurrency
-control to cover changes between verification and commit.
-
-The same application cache runs in local and deployed Workers. Requests that
-land in a fresh isolate can see a cache miss. This project makes no claim about
-global cache behavior or production latency.
-
-## Deploy and publish after target approval
-
-For an approved Cloudflare account and its exact
-`calendar-edge-lab.<account-subdomain>.workers.dev` target:
-
-```sh
-npx wrangler login
-npx wrangler whoami
-CLOUDFLARE_ACCOUNT_ID="$APPROVED_ACCOUNT_ID" npx wrangler deploy
-CLOUDFLARE_ACCOUNT_ID="$APPROVED_ACCOUNT_ID" npx wrangler tail calendar-edge-lab --format json
-# In another terminal
-bash scripts/trace.sh "$APPROVED_DEMO_HOST"
-```
-
-For the approved GitHub owner and public repository target:
-
-```sh
-gh repo create "$APPROVED_GITHUB_OWNER/calendar-edge-lab" --public \
-  --source=. --remote=origin --push \
-  --description "A Cloudflare Worker lab that traces HTTP requests and shows why 200 OK does not guarantee fresh data."
-gh repo edit "$APPROVED_GITHUB_OWNER/calendar-edge-lab" \
-  --add-topic cloudflare-workers --add-topic typescript \
-  --add-topic http-caching --add-topic observability
-```
-
-Licensed under the [MIT License](LICENSE).
+[MIT License](LICENSE)
